@@ -7,7 +7,7 @@ interface FormulaTextProps {
 
 type FormulaSegment =
   | { type: "text"; value: string }
-  | { type: "formula"; value: string; display: boolean };
+  | { type: "formula"; value: string; display: boolean; raw: string };
 
 type KatexRenderer = (
   formula: string,
@@ -34,15 +34,16 @@ function loadKatex(): Promise<KatexRenderer> {
 
 function splitFormulaText(text: string): FormulaSegment[] {
   const segments: FormulaSegment[] = [];
-  const pattern = /\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$/g;
+  const pattern = /\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$/g;
   let cursor = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > cursor) segments.push({ type: "text", value: text.slice(cursor, match.index) });
     segments.push({
       type: "formula",
-      value: match[1] ?? match[2] ?? "",
-      display: match[1] !== undefined,
+      value: match[1] ?? match[2] ?? match[3] ?? match[4] ?? "",
+      display: match[1] !== undefined || match[3] !== undefined,
+      raw: match[0],
     });
     cursor = pattern.lastIndex;
   }
@@ -91,7 +92,7 @@ export function FormulaText({ text, className = "" }: FormulaTextProps) {
         if (!html) {
           return (
             <span key={index} className="whitespace-pre-wrap">
-              {segment.display ? `$$${segment.value}$$` : `$${segment.value}$`}
+              {segment.raw}
             </span>
           );
         }

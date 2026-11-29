@@ -42,6 +42,8 @@ interface SparkSidebarProps {
   onTagContextMenu: (tag: string, x: number, y: number) => void;
   onMergeTag: (source: string, target: string) => void;
   onDetachTag: (tag: string) => void;
+  noteDropTarget?: string | null;
+  draggingNote?: boolean;
 }
 
 export function SparkSidebar({
@@ -65,6 +67,8 @@ export function SparkSidebar({
   onTagContextMenu,
   onMergeTag,
   onDetachTag,
+  noteDropTarget = null,
+  draggingNote = false,
 }: SparkSidebarProps) {
   const [showAllTags, setShowAllTags] = useState(false);
   const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => new Set());
@@ -242,7 +246,7 @@ export function SparkSidebar({
               onTagContextMenu(node.tag, event.clientX, event.clientY);
             }}
             className={`flex min-w-0 flex-1 select-none items-center justify-between py-1.5 text-left text-xs ${
-              dropTarget === node.tag ? "bg-surface ring-2 ring-accent" : ""
+              dropTarget === node.tag || noteDropTarget === node.tag ? "bg-surface ring-2 ring-accent" : ""
             }`}
           >
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
@@ -450,6 +454,11 @@ export function SparkSidebar({
         </button>
 
         <div className="relative space-y-1 rounded-lg pt-1">
+          {draggingNote && (
+            <p className="pointer-events-none absolute left-6 top-1 z-30 rounded-md bg-surface px-2 py-1 text-[11px] font-semibold text-accent shadow-sm">
+              拖到标签上替换卡片分类
+            </p>
+          )}
           <div
             data-tag-root-zone
             aria-hidden="true"
