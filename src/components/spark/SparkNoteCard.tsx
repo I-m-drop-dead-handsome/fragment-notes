@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   GitBranch,
   Layers,
@@ -37,6 +37,8 @@ interface SparkNoteCardProps {
     regenerateId?: string,
   ) => Promise<void>;
   onDeleteFollowup: (noteId: string, turnId: string) => void;
+  onDragStart: (noteId: string, x: number, y: number) => void;
+  dragging: boolean;
 }
 
 function formatRelativeTime(ts: number): string {
@@ -66,6 +68,8 @@ export function SparkNoteCard({
   onUpdateCloze,
   onAskFollowup,
   onDeleteFollowup,
+  onDragStart,
+  dragging,
 }: SparkNoteCardProps) {
   const [maskedInline, setMaskedInline] = useState(false);
   const [addingTag, setAddingTag] = useState(false);
@@ -77,6 +81,36 @@ export function SparkNoteCard({
   const segments = segmentByTerms(note.content, note.clozeTerms);
   const followups = note.followups ?? [];
   const followupPending = pendingFollowupId !== null;
+  const dragPressTimer = useRef<number | undefined>(undefined);
+  const dragPressStart = useRef({ x: 0, y: 0 });
+  const suppressClick = useRef(false);
+
+  function cancelDragPress() {
+    if (dragPressTimer.current !== undefined) {
+      window.clearTimeout(dragPressTimer.current);
+      dragPressTimer.current = undefined;
+    }
+  }
+
+  function startDragPress(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("button, input, textarea, select, [contenteditable]")) return;
+    cancelDragPress();
+    const x = event.clientX;
+    const y = event.clientY;
+    dragPressStart.current = { x, y };
+    dragPressTimer.current = window.setTimeout(() => {
+      dragPressTimer.current = undefined;
+      suppressClick.current = true;
+      window.setTimeout(() => {
+        suppressClick.current = false;
+      }, 800);
+      onDragStart(note.id, x, y);
+    }, 420);
+  }
+
+  useEffect(() => () => cancelDragPress(), []);
 
   function submitTag() {
     const tag = tagDraft.trim().replace(/^#+/, "");
@@ -106,12 +140,37 @@ export function SparkNoteCard({
 
   return (
     <article
-      onClick={() => onSelect(note)}
+      data-note-card={note.id}
+      draggable={false}
+      title="单击选择 · 长按拖动到左侧标签"
+      onClick={(event) => {
+        if (suppressClick.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick.current = false;
+          return;
+        }
+        onSelect(note);
+      }}
+      onPointerDown={startDragPress}
+      onPointerMove={(event) => {
+        if (
+          dragPressTimer.current !== undefined &&
+          Math.hypot(
+            event.clientX - dragPressStart.current.x,
+            event.clientY - dragPressStart.current.y,
+          ) > 8
+        ) {
+          cancelDragPress();
+        }
+      }}
+      onPointerUp={cancelDragPress}
+      onPointerCancel={cancelDragPress}
       className={`group relative cursor-pointer rounded-2xl border bg-surface p-5 transition-all sm:p-6 ${
         selected
           ? "border-accent-2 shadow-sm ring-2 ring-accent-2/12"
           : "border-edge shadow-xs hover:border-edge-2 hover:shadow-sm"
-      }`}
+      } ${dragging ? "select-none opacity-45" : ""}`}
     >
       {/* 顶部时间 + 专题归属 + 重点星标 */}
       <div className="flex flex-wrap items-center justify-between gap-2">

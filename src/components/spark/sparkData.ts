@@ -346,6 +346,26 @@ export function saveTagParents(parents: TagParentMap): boolean {
   }
 }
 
+export function renameTagData(
+  notes: SparkNote[],
+  customParents: TagParentMap,
+  oldTag: string,
+  newTag: string,
+): { notes: SparkNote[]; parents: TagParentMap } {
+  const effectiveParents = buildParentByChild(customParents);
+  const nextParents: TagParentMap = { ...customParents, [oldTag]: null };
+  for (const [child, parent] of Object.entries(effectiveParents)) {
+    if (parent === oldTag) nextParents[child] = newTag;
+  }
+  if (effectiveParents[oldTag]) nextParents[newTag] = effectiveParents[oldTag];
+
+  const nextNotes = notes.map((note) => {
+    if (!note.tags.includes(oldTag)) return note;
+    return { ...note, tags: note.tags.map((tag) => (tag === oldTag ? newTag : tag)) };
+  });
+  return { notes: nextNotes, parents: nextParents };
+}
+
 export function canMergeTag(source: string, target: string, customParents: TagParentMap): boolean {
   if (!source || !target || source === target) return false;
   const parentByChild = buildParentByChild(customParents);
