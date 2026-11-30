@@ -280,6 +280,14 @@ function quoteBareKeys(s: string): string {
   return s.replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)(\s*:)/g, '$1"$2"$3');
 }
 
+// 模型偶发把 LaTeX 反斜杠写进字符串（\(、\frac、\cup），构成非法 JSON 转义；
+// 仅作为失败后的候选双写修复，正常路径不经过。
+function fixInvalidEscapes(s: string): string {
+  return s
+    .replace(/\\u(?![0-9a-fA-F]{4})/g, '\\\\u')
+    .replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
+}
+
 function parseLenient(body: string): unknown {
   try {
     return JSON.parse(body);
@@ -290,7 +298,13 @@ function parseLenient(body: string): unknown {
   try {
     return JSON.parse(escaped);
   } catch {
-    return JSON.parse(quoteBareKeys(escaped));
+    // 继续候选清洗
+  }
+  const unescaped = fixInvalidEscapes(escaped);
+  try {
+    return JSON.parse(unescaped);
+  } catch {
+    return JSON.parse(quoteBareKeys(unescaped));
   }
 }
 
