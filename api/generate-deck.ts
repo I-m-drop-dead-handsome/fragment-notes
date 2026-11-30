@@ -264,6 +264,8 @@ function escapeControlCharsInStrings(s: string): string {
     if (inString) {
       // 原始控制字符在任何情况下都非法（含紧跟反斜杠时），须先于 escape 标志处理
       if (ch < ' ') {
+        // 前导反斜杠此时是字面内容，须双写，否则与转义序列粘连改变含义
+        if (escaped) out += '\\';
         out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
         escaped = false;
         continue;
