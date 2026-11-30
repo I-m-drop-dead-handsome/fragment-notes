@@ -255,7 +255,7 @@ const bareFormulas = JSON.stringify(validDeck).replace('"options":["相等","马
 salvageCalls = 0;
 stubFetch(async () => { salvageCalls++; return glmResponse(bareFormulas); });
 r = await post({ kind: 'text', text: '内容' }); j = await r.json();
-check('公式裸 token 选项被加引号首尝试交付', salvageCalls === 1 && j.ok === true && j.deck.quizzes[0].options[0] === 'n*p' && j.deck.quizzes[0].options[1] === 'n(1-p)', `calls=${salvageCalls} ${JSON.stringify(j).slice(0, 120)}`);
+check('公式裸 token 选项被加引号首尝试交付', salvageCalls === 1 && j.ok === true && j.deck.quizzes[0].options[j.deck.quizzes[0].answerIndex] === 'n*p' && [...j.deck.quizzes[0].options].sort().join() === ['n*p', 'n(1-p)', 'p', '1-p'].sort().join(), `calls=${salvageCalls} ${JSON.stringify(j).slice(0, 120)}`);
 const realNow = Date.now;
 let fakeNow = realNow();
 Date.now = () => fakeNow;
