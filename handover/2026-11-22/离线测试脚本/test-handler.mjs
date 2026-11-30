@@ -219,6 +219,27 @@ r = await post({ kind: 'text', text: '内容' });
 j = await r.json();
 check('选项≠4 的题被丢弃 → 无有效题 → bad_output 可重试', r.status === 502 && j.error.code === 'bad_output' && j.error.retryable === true);
 
+console.log('— 截断 salvage 与重试时间窗 —');
+let salvageCalls = 0;
+const truncDeck = JSON.stringify(validDeck);
+stubFetch(async () => { salvageCalls++; return glmResponse(truncDeck.slice(0, truncDeck.lastIndexOf('"plainExplanation"') + 30)); });
+salvageCalls = 0;
+r = await post({ kind: 'text', text: '内容' }); j = await r.json();
+check('finish 截断的 JSON 首尝试保守修复即交付（不重试）', salvageCalls === 1 && j.ok === true && j.deck.flashcards.length >= 1, `calls=${salvageCalls} ${JSON.stringify(j).slice(0, 120)}`);
+const bareKey = JSON.stringify(validDeck).replace('"plainExplanation":', 'plainExplanation:');
+salvageCalls = 0;
+stubFetch(async () => { salvageCalls++; return glmResponse(bareKey); });
+r = await post({ kind: 'text', text: '内容' }); j = await r.json();
+check('未加引号的键被候选清洗首尝试交付', salvageCalls === 1 && j.ok === true, `calls=${salvageCalls}`);
+const realNow = Date.now;
+let fakeNow = realNow();
+Date.now = () => fakeNow;
+salvageCalls = 0;
+stubFetch(async () => { salvageCalls++; fakeNow += 40000; return glmResponse('不是 JSON'); });
+r = await post({ kind: 'text', text: '内容' }); j = await r.json();
+Date.now = realNow;
+check('真实生成耗时后的解析失败不重试（网关 60s 保护）', salvageCalls === 1 && j.error?.code === 'bad_output', `calls=${salvageCalls}`);
+
 console.log('— 重试与上游错误 —');
 let calls = 0;
 stubFetch(async () => { calls++; return glmResponse('不是 JSON'); });
@@ -345,7 +366,7 @@ r = await post({ kind: 'image', imageBase64: 'A'.repeat(5999996) });
 check('大图片合法base64校验不会栈溢出', r.status === 200 && calls === 1);
 
 console.log('— 超时覆盖响应体 —');
-globalThis.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms === 90000 ? 10 : ms === 2500 ? 1 : ms, ...args);
+globalThis.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms === 50000 ? 10 : ms === 2500 ? 1 : ms, ...args);
 calls = 0;
 stubFetch(async (_url, init) => {
   calls++;

@@ -44,18 +44,24 @@ export async function postApi<T>(path: string, body: unknown, timeoutMs: number)
     });
     if (response.status === 401) throw new DeckApiError("login_required", "请登录后重试", false);
     if (response.status === 403) throw new DeckApiError("forbidden", "你没有访问此服务的权限", false);
-    const data: unknown = await response.json();
+    const text = await response.text();
+    let data: unknown = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // 网关超时等场景返回纯文本（如 upstream request timeout），不是 Function 的 JSON 错误体
+    }
     if (response.ok && isRecord(data) && data.ok === true) return data as T;
     if (isRecord(data) && isRecord(data.error)) {
       const code = typeof data.error.code === "string" && Object.hasOwn(messages, data.error.code)
         ? data.error.code : "upstream_error";
       throw new DeckApiError(code, messages[code], data.error.retryable === true);
     }
+    if (response.status === 504) throw new DeckApiError("timeout", messages.timeout, true);
     throw new DeckApiError("bad_response", "服务返回了异常内容，请重试", true);
   } catch (error) {
     if (error instanceof DeckApiError) throw error;
     if (controller.signal.aborted) throw new DeckApiError("timeout", messages.timeout, true);
-    if (error instanceof SyntaxError) throw new DeckApiError("bad_response", "服务返回了异常内容，请重试", true);
     throw new DeckApiError("network", "网络连接失败，请检查网络后重试", true);
   } finally {
     clearTimeout(timer);

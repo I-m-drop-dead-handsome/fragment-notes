@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { AlertTriangle, Flame, GitBranch, Menu, Pencil, Trash2, X } from "lucide-react";
 import { generateDeck } from "../../api/generateDeck";
+import { DeckApiError } from "../../api/client";
 import { askFollowup, type FollowupHistoryItem } from "../../api/followup";
 import { getByok } from "../../utils/byok";
 import { fileToPayload } from "../../utils/fileParser";
@@ -290,7 +291,7 @@ export function SparkApp({
         setOpenFollowupNoteId(null);
         changeView("stream");
         setUploadNotice(`已通过 AI 解析「${file.name}」，生成 ${generated.length} 张结构化碎片卡片`);
-      } catch {
+      } catch (err) {
         // 若本地转发层或密钥未配置，仍从文本/文件名本地提炼卡片，确保演示流畅不卡死
         const rawSource =
           payload.kind === "text" && payload.text
@@ -301,7 +302,8 @@ export function SparkApp({
         setSelectedNoteId(localNote.id);
         setOpenFollowupNoteId(null);
         scheduleAiFinish(localNote.id);
-        setUploadNotice(`已提取「${file.name}」内容并完成本地提炼（配置 API 后可调用远端多模态深度解析）`);
+        const reason = err instanceof DeckApiError ? err.message : "未知错误";
+        setUploadNotice(`AI 解析失败（${reason}）· 已回退本地提炼「${file.name}」`);
       }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "文件解析失败，请检查格式后重试");
