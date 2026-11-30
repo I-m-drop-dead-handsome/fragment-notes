@@ -262,13 +262,15 @@ function escapeControlCharsInStrings(s: string): string {
   let escaped = false;
   for (const ch of s) {
     if (inString) {
+      // 原始控制字符在任何情况下都非法（含紧跟反斜杠时），须先于 escape 标志处理
+      if (ch < ' ') {
+        out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
+        escaped = false;
+        continue;
+      }
       if (escaped) escaped = false;
       else if (ch === '\\') escaped = true;
       else if (ch === '"') inString = false;
-      else if (ch < ' ') {
-        out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
-        continue;
-      }
     } else if (ch === '"') inString = true;
     out += ch;
   }
