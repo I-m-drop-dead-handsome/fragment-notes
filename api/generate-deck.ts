@@ -322,6 +322,68 @@ function fixInvalidEscapes(s: string): string {
     .replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
 }
 
+// 模型偶发把公式选项写成裸 token（[n*p, n(1-p)]）；值位置上非 JSON 字面量/嵌套结构的
+// 裸 token 整体加引号。仅作为失败后候选。
+function quoteBareValues(s: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  const stack: string[] = [];
+  let expectValue = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      expectValue = false;
+    } else if (ch === '{' || ch === '[') {
+      stack.push(ch);
+      expectValue = ch === '[';
+    } else if (ch === '}' || ch === ']') {
+      stack.pop();
+      expectValue = false;
+    } else if (ch === ':') {
+      expectValue = true;
+    } else if (ch === ',') {
+      expectValue = stack[stack.length - 1] === '[';
+    } else if (!/\s/.test(ch) && expectValue) {
+      let depth = 0;
+      let q = false;
+      let esc = false;
+      let j = i;
+      while (j < s.length) {
+        const c = s[j];
+        if (q) {
+          if (esc) esc = false;
+          else if (c === '\\') esc = true;
+          else if (c === '"') q = false;
+        } else if (c === '"') q = true;
+        else if (c === '(' || c === '[' || c === '{') depth++;
+        else if (c === ')' || c === ']' || c === '}') {
+          if (depth === 0) break;
+          depth--;
+        } else if (c === ',' && depth === 0) break;
+        j++;
+      }
+      const rawToken = s.slice(i, j);
+      const token = rawToken.trim();
+      if (/^(true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)$/.test(token)) out += rawToken;
+      else out += `"${token.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+      i = j - 1;
+      expectValue = false;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function parseLenient(body: string): unknown {
   try {
     return JSON.parse(body);
@@ -349,7 +411,18 @@ function parseLenient(body: string): unknown {
   try {
     return JSON.parse(requoted);
   } catch {
+    // 继续候选清洗
+  }
+  try {
     return JSON.parse(quoteBareKeys(requoted));
+  } catch {
+    // 继续候选清洗
+  }
+  const bareValues = quoteBareValues(requoted);
+  try {
+    return JSON.parse(bareValues);
+  } catch {
+    return JSON.parse(quoteBareKeys(bareValues));
   }
 }
 
