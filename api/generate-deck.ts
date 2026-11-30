@@ -295,6 +295,13 @@ function fixInnerQuotes(s: string): string {
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (inString) {
+      // 值字符串漏闭引号：原始换行后紧跟“缩进+引号键+冒号”行时先补闭引号
+      if (ch < ' ' && /^\s*"[^"\n]+"\s*:/.test(s.slice(i))) {
+        out += `"${ch}`;
+        inString = false;
+        escaped = false;
+        continue;
+      }
       if (escaped) {
         escaped = false;
       } else if (ch === '\\') {
