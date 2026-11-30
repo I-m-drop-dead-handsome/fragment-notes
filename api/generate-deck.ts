@@ -275,9 +275,39 @@ function escapeControlCharsInStrings(s: string): string {
   return out;
 }
 
-// 思考模型偶发漏出未加引号的键（plainExplanation: "..."）；仅作为最后候选，解析成功才采用。
+// 思考模型偶发漏出未加引号的键（plainExplanation: "..."），或键前漏逗号；仅作为失败后候选。
 function quoteBareKeys(s: string): string {
-  return s.replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)(\s*:)/g, '$1"$2"$3');
+  return s
+    .replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)(\s*:)/g, '$1"$2"$3')
+    .replace(/(["}\]\d]\s*)([A-Za-z_$][A-Za-z0-9_$]*\s*:)/g, '$1, "$2"');
+}
+
+// 模型偶发在字符串值内写未转义双引号（说"加油"哦），字符串被提前闭合；
+// 引号后首个非空字符不是 JSON 结构符（,:}]）时视为内嵌引号并转义。仅作为失败后候选。
+function fixInnerQuotes(s: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        let j = i + 1;
+        while (j < s.length && /\s/.test(s[j])) j++;
+        const next = s[j];
+        if (next === undefined || next === ',' || next === ':' || next === '}' || next === ']') inString = false;
+        else out += '\\';
+      }
+    } else if (ch === '"') {
+      inString = true;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 // 模型偶发把 LaTeX 反斜杠写进字符串（\(、\frac、\cup），构成非法 JSON 转义；
@@ -304,7 +334,18 @@ function parseLenient(body: string): unknown {
   try {
     return JSON.parse(unescaped);
   } catch {
+    // 继续候选清洗
+  }
+  try {
     return JSON.parse(quoteBareKeys(unescaped));
+  } catch {
+    // 继续候选清洗
+  }
+  const requoted = fixInnerQuotes(unescaped);
+  try {
+    return JSON.parse(requoted);
+  } catch {
+    return JSON.parse(quoteBareKeys(requoted));
   }
 }
 
@@ -625,6 +666,12 @@ async function handleGenerateDeck(body: unknown, apiKey: string, pinnedModel: st
     try {
       return { deck: normalizeDeck(extractJson(result.text)), model: result.model };
     } catch (e) {
+      // 定位中段缺陷：V8 语法错误自带位置与上下文片段
+      try {
+        JSON.parse(result.text);
+      } catch (pe) {
+        console.info(`[deck] syntax err=${JSON.stringify(String(pe instanceof Error ? pe.message : pe).slice(0, 240))}`);
+      }
       // 截断输出先保守修复再归一化：首尝试即交付，避免重试把总时长推过网关 60s。
       const repaired = repairJson(result.text);
       if (repaired !== null) {
