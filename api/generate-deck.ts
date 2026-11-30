@@ -385,45 +385,37 @@ function quoteBareValues(s: string): string {
 }
 
 function parseLenient(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch {
-    // 继续候选清洗
+  // 两条清洗顺序互为候选：内嵌引号会扰乱控制字符清洗的字符串状态，反之亦然。
+  const rq = fixInnerQuotes(body);
+  const escA = escapeControlCharsInStrings(body);
+  const escB = escapeControlCharsInStrings(rq);
+  const unescA = fixInvalidEscapes(escA);
+  const rqA = fixInnerQuotes(unescA);
+  const bvA = quoteBareValues(rqA);
+  const unescB = fixInvalidEscapes(escB);
+  const candidates = [
+    body,
+    escA,
+    unescA,
+    quoteBareKeys(unescA),
+    rqA,
+    quoteBareKeys(rqA),
+    bvA,
+    quoteBareKeys(bvA),
+    rq,
+    escB,
+    unescB,
+    quoteBareKeys(unescB),
+    quoteBareValues(unescB),
+  ];
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // 继续候选清洗
+    }
   }
-  const escaped = escapeControlCharsInStrings(body);
-  try {
-    return JSON.parse(escaped);
-  } catch {
-    // 继续候选清洗
-  }
-  const unescaped = fixInvalidEscapes(escaped);
-  try {
-    return JSON.parse(unescaped);
-  } catch {
-    // 继续候选清洗
-  }
-  try {
-    return JSON.parse(quoteBareKeys(unescaped));
-  } catch {
-    // 继续候选清洗
-  }
-  const requoted = fixInnerQuotes(unescaped);
-  try {
-    return JSON.parse(requoted);
-  } catch {
-    // 继续候选清洗
-  }
-  try {
-    return JSON.parse(quoteBareKeys(requoted));
-  } catch {
-    // 继续候选清洗
-  }
-  const bareValues = quoteBareValues(requoted);
-  try {
-    return JSON.parse(bareValues);
-  } catch {
-    return JSON.parse(quoteBareKeys(bareValues));
-  }
+  throw new SyntaxError('unparseable deck JSON');
 }
 
 // 思考型模型偶尔把草稿与推理漏进正文、末尾再给最终 JSON：整体失败时取能完整解析到结尾的最外层对象。
